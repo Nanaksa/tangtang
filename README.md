@@ -2,6 +2,10 @@
 
 一套在 Windows 上运行的 QQ 私聊助手。收件、记忆和语音由本机管理，聊天正文由 Hydrogen 生成。这个仓库收录自行编写的聊天中继、AstrBot 插件、主动联系、语音与通话模块、控制台和部署工具。
 
+[下载源码 ZIP](https://github.com/Nanaksa/tangtang/archive/refs/heads/main.zip) · [Windows 部署说明](docs/deploy.md) · [隐私与凭据](docs/privacy.md)
+
+下载后解压，在包含 `init_local.py` 的目录打开 PowerShell。也可以用 `git clone https://github.com/Nanaksa/tangtang.git` 获取源码，再进入 `tangtang` 目录。
+
 **先运行离线自检。** 无需 QQ、模型密钥或语音设备。测试使用临时目录、虚构联系人和随机端口。
 
 ```powershell
