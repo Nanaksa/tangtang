@@ -1,0 +1,5 @@
+{
+  "enabled": true,
+  "hydrogen_only": true,
+  "daily_phone_model": "gemini-3.8-flash"
+}

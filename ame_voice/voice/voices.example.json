@@ -1,0 +1,52 @@
+{
+  "gentle": {
+    "ref": "noel+work",
+    "label": "gentle",
+    "text": ""
+  },
+  "close": {
+    "ref": "work+noel",
+    "label": "close",
+    "text": ""
+  },
+  "chat": {
+    "ref": "noel",
+    "label": "chat",
+    "text": ""
+  },
+  "soft": {
+    "ref": "noel+work",
+    "label": "soft",
+    "text": ""
+  },
+  "bright": {
+    "ref": "noel+try",
+    "label": "bright",
+    "text": ""
+  },
+  "calm": {
+    "ref": "noel+work",
+    "label": "calm",
+    "text": ""
+  },
+  "idle": {
+    "ref": "noel+work",
+    "label": "idle",
+    "text": ""
+  },
+  "wry": {
+    "ref": "shy+work",
+    "label": "wry",
+    "text": ""
+  },
+  "reply": {
+    "ref": "noel+try",
+    "label": "reply",
+    "text": ""
+  },
+  "weary": {
+    "ref": "mandarin",
+    "label": "weary",
+    "text": ""
+  }
+}
