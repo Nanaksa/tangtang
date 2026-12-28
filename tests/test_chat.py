@@ -55,6 +55,37 @@ class Chat(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(gate.decision_focus(gate.Reading(story + many + tail, "")))
         self.assertFalse(intent._prepare("这是我的银行卡。" + pause))
 
+    def test_recall_only_specific_user_evidence(self):
+        from datetime import datetime, timedelta
+        import chat_emotion as emotion
+        from followups import timeline
+        from memory import DiaryMemory
+
+        with tempfile.TemporaryDirectory() as tmp:
+            now = datetime.now().astimezone()
+            memory = DiaryMemory(Path(tmp), logging.getLogger("fiction"))
+            def put(days, line):
+                memory.record_exchange(line, "嗯", now - timedelta(days=days))
+
+            def earlier(question):
+                ledger = timeline(memory.daily_dir, now, chat=True)
+                return emotion.past_match(emotion.past_query(question), question, [], "",
+                                          memory.daily_dir, ledger)[1]
+
+            put(40, "我给《海边的风》打了六分。")
+            put(36, "我在山谷书屋选了《青叶》。")
+            for n in range(12, 0, -1):
+                put(n, "我今天出门散了步。")
+            put(1, "我给《湖边的风》打了八分。")
+            put(1, "我在山谷书屋选了一把伞。")
+            title = "《海边的风》我给了多少分来着？"
+            shop = "还记得我在山谷书屋选的书叫什么吗？"
+            self.assertIn("六分", earlier(title))
+            self.assertNotIn("八分", earlier(title))
+            self.assertIn("青叶", earlier(shop))
+            put(0, "关于山谷书屋的事别再提了。")
+            self.assertFalse(earlier(shop))
+
     async def test_loopback(self):
         from aiohttp.test_utils import TestClient, TestServer
         relay.load_env(ROOT / "relay/.env")

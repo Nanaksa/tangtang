@@ -42,7 +42,7 @@ import photo_story
 from continuity import recall, voice_options, recent_shares, repeated_share, share_head, news, fresh_source
 
 BASE_DIR = Path(__file__).resolve().parent
-VERSION = "1.2.40"
+VERSION = "1.2.41"
 # Bound CONNECT and TLS separately from the time Gemini needs to generate.
 LINK_SECONDS = 4.0
 REFUSAL_PATTERNS = [
@@ -2095,6 +2095,7 @@ class RelayApp:
         # Removing a withheld or corrected exchange may shift the age boundary.
         if recent_count is not None and filtered:recent_count=-1
         recalled,earlier=False,''
+        fact_scope=None
         if (self.hydrogen_only and not (quote or proactive or lookup or frame.stop) and ledger is not None
                 and recent_count is not None and recent_count>=0 and frame.route not in ('urgent','boundary')
                 and getattr(self.upstream,'qq_service',False) and not getattr(self.upstream,'phone_session',False)):
@@ -2102,6 +2103,7 @@ class RelayApp:
             target,on_day=chat_emotion.recall_target(current_user_text,prior)
             keys=chat_emotion.past_query(target)
             if keys:
+                if live_chat and not on_day:fact_scope=chat_emotion.recall_scope(target)
                 try:
                     recalled,earlier=await asyncio.to_thread(chat_emotion.past_match,keys,target,prior,
                                                             memory_context,self.memory.daily_dir,ledger,on_day=on_day)
@@ -2188,7 +2190,10 @@ class RelayApp:
             if typed:
                 turn_note=official_intent.turn_note(self,current_user_text,prior,recent_count,assist,frame)
 
-            facts = "" if proactive else recall(current_user_text, memory_context, conversation[:current_index])
+            if proactive: facts=''
+            elif fact_scope:
+                facts=recall(current_user_text,memory_context,conversation[:current_index],scope=fact_scope)
+            else: facts=recall(current_user_text,memory_context,conversation[:current_index])
             if facts:
                 memory_context += "\n" + facts
             if earlier:memory_context+=earlier

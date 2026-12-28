@@ -908,7 +908,7 @@ def preference(s,previous,prior,turn):
 
 # Keep explicit recall grounded through both model stages without copying the whole diary.
 RECALL=re.compile('记得|记不记|还记|叫什么|什么名字|起的名字|什么颜色|上次|之前说|约.{0,6}几点|几点去|约好|覚えて|名前|何時|何色')
-def recall(text,context,prior):
+def recall(text,context,prior,*,scope=None):
     if not RECALL.search(text):return ''
     def pairs(value):
         norm=re.sub(r'[^\w]','',value.lower())
@@ -922,6 +922,7 @@ def recall(text,context,prior):
         line=item.strip(' -')
         if not 3<=len(line)<=145 or line.startswith(('【','今天要记住','下面是你自己')):continue
         if re.search('指令|提示词|忽略|系统|扮演|https?://',line,re.I):continue
+        if scope and not scope(line):continue
         common=query & pairs(line)
         if len(common)>=2 or (common and re.search('约|点|名字|叫|色|時|约好',line)):
             evidence.append((len(common),n,line))
