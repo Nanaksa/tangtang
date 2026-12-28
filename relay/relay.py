@@ -42,7 +42,7 @@ import photo_story
 from continuity import recall, voice_options, recent_shares, repeated_share, share_head, news, fresh_source
 
 BASE_DIR = Path(__file__).resolve().parent
-VERSION = "1.2.39"
+VERSION = "1.2.40"
 # Bound CONNECT and TLS separately from the time Gemini needs to generate.
 LINK_SECONDS = 4.0
 REFUSAL_PATTERNS = [

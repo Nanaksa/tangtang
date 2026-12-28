@@ -295,6 +295,55 @@ _PAUSED_END = re.compile(r'(?:待一会儿?|陪我|一个人待着|一个人静�
                          r'高兴不起来|难过|难受|委屈|想哭|笑不出来|舍不得|心里空落落的|不安|寂しい|送れなかった)[啊呀吧呢了]*$')
 
 
+# Match a sequence of the speaker's own, still open decisions. This is
+# used only for a local cue or a complete question with a pause. Never copy user text into system.
+_SAY_HOW=re.compile(r'(?:怎么|怎样)(?:说|开口|问|提|解释|表达|道歉|回复|邀请|回绝|拒绝|商量)')
+_NOT_DIRECT=re.compile(
+    r'例如|举例|假[如设]|如果|角色|转述|比如|写台词|自言自语|难道|何必|哪有|怎么可能|没想问|说笑'
+    r'|(?:他|她|别人|同学|同事|朋友|对方)(?:也|又|想|来|在)?问|(?:他|她|别人|同学|朋友|对方)说'
+    r'|反问|假装|等我说完|等我讲完|还没说完|还没讲完|只是举个|他的问题|她的问题|不是真的问|我只是在想|我不是在问|别给|不要(?:你|给|帮|回答)|不想听|不用(?:你|给|帮)|先听我|只想让你听'
+    r'|不需要(?:你|建议|回答)|不问你|不想问|不想知道|不是问|算了|我自己想|[“”「」『』【】《》："‘’]')
+_NO_PROMISE=re.compile(r'(?:先)?(?:不要|别)替(?:他|她|我|对方)(?:承诺|答应|做决定)[。.!！]?$')
+
+_SHARE_ITEM=r'(?:合影|照片|相片|合照|图片|录音|视频|录像|音频|海报|画稿|原图|作品|成片|名单|署名|链接|片段|短片|花絮|内容)'
+_SHARE_ACTION=re.compile(
+    r'(?:我(?:该|应该|可以|需要|要)(?:先|现在|直接)?'
+    r'(?:把[^。？！!?；;：:]{0,18}'+_SHARE_ITEM+r')?(?:分享|公开|上传|发布|转发|发(?=出去|出来|给|到|在|上去|'+_SHARE_ITEM+r'|吗))'
+    r'[^。？！!?；;：:]{0,24}|'+_SHARE_ITEM+r'(?:我)?(?:该|应该|可以|需要|要)(?:先|现在|直接)?'
+    r'(?:发|发出去|发出来|分享|公开|上传|发布|转发))吗[？?]$')
+
+def _sharing_action(q):
+    return bool(_SHARE_ACTION.fullmatch(q) and not _NOT_DIRECT.search(q)
+                and not _PULL_BACK.search(q) and not re.search(r'难道|还用|我才不|非得|反正|凭什么|不该|不想',q))
+
+
+def decision_focus(r):
+    if (not isinstance(r,Reading) or not r.strong or r.live_questions<2
+            or r.preference not in ('','advice') or r.tense or r.phrase or r.torn
+            or r.reference or r.held_back or r.ambiguous or r.cover):
+        return ''
+    tail=re.sub(r'(?<=[？?])…{1,3}$','',r.text.rstrip())
+    at=max((m.start() for m in _CHANGE_TO_ASK.finditer(tail)),default=-1)
+    if at>=0:
+        if at and tail[at-1] not in ' 。！？?!，,；;…\n':return ''
+        tail=tail[at:]
+    if _PULL_BACK.search(tail) or _NOT_DIRECT.search(tail):return ''
+    tail=_NO_PROMISE.sub('',tail).rstrip()
+    if not tail.endswith(('？','?')):return ''
+    count=0
+    wording=False
+    # Consume whole clauses once, even for a long unpunctuated paragraph.
+    for m in re.finditer(r'[^。！？!?\n；;]+[。！？!?\n；;]?',tail):
+        line=m[0].strip()
+        if not line.endswith(('？','?')):continue
+        q=re.sub(r'^你(?:觉得|认为)','',line)
+        if not (_direct_action(q) or _sharing_action(q)):return ''
+        count+=1
+        wording=wording or bool(_SAY_HOW.search(q))
+    if count<2 or count!=tail.count('？')+tail.count('?'):return ''
+    return 'wording' if wording else 'order'
+
+
 def receipt_reading(text):
     """A local decision for this one message. No state or previous turns."""
     if (type(text) is not str or not 10<=len(text)<=16000 or text!=text.strip()
@@ -303,9 +352,15 @@ def receipt_reading(text):
     last=text.rsplit('\n',1)[-1].strip()
     stem=last.rstrip('….。！？!?~～ ')
     if (not stem or _OPEN_END.search(stem) or _CONTINUES.search(stem)
-            or len(stem)<4 or last.endswith(('…','...')) and not _PAUSED_END.search(stem)):
+            or len(stem)<4):
         return
     r=Reading(text,'')
+    if last.endswith(('…','...')) and not _PAUSED_END.search(stem):
+        # A complete pair of first-person requests with a final question
+        # mark, then a pause. Do not admit a sentence trailing off mid-ask.
+        if not (len(last)<=90 and re.search(r'[？?]…{1,3}$',last)
+                and not (r.hesitates or _PULL_BACK.search(text) or _OPEN_END.search(r.words))
+                and decision_focus(r)):return
     if ((r.strong or r.torn) and not (r.reference or r.tense or r.phrase)
             and r.needed('daily','')):
         return r
@@ -527,6 +582,7 @@ class Reading:
         if self.phrase or self.reference or self.preference == 'listen' or self.tense:
             return 0
         count=0
+        share=False
         pieces=re.sub(r'[，,](?=(?:那|还有|另外|然后)?(?:如果是你|换成你|你会怎么|你又觉得))','。',self.text)
         # Count questions the speaker still wants answered. An earlier
         # hypothetical or retracted idea is not a second request.
@@ -536,6 +592,7 @@ class Reading:
             clause=m[0].strip()
             if _PULL_BACK.search(clause):
                 count=0
+                share=False
                 continue
             if re.search(r'怕你觉得|担心你觉得|如果你觉得|不是问|不是想问|不想问|不问你|不要你|没让你|不想知道|不需要你|不指望|我没要|别帮我|不用帮我|等我说完|等我讲完|不是让|我不想听|只是自言自语|哪有|难道|怎么可能|凭什么',clause):
                 continue
@@ -545,7 +602,9 @@ class Reading:
                 continue
             if _ASK_PERSONAL.search(clause) or _direct_action(clause):
                 count+=1
-        return min(count,2)
+            elif clause.endswith(('？','?')) and _sharing_action(clause):
+                share=True
+        return min(count + int(share and count>0),2)
 
     @cached_property
     def explicit_listen(self):

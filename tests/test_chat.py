@@ -39,6 +39,22 @@ class Chat(unittest.IsolatedAsyncioTestCase):
         self.assertLessEqual(len(intent._prepare(text)), 160)
         self.assertFalse(intent._key())
 
+    def test_multiple_questions_and_withdrawal(self):
+        import intent_gate as gate
+
+        mood = "今天得奖我明明挺高兴，可想到海报少了她的名字我心里却特别难受。"
+        pair = "我该先私下问她吗？要怎么开口才不会让她为难？"
+        pause = mood + pair + "……"
+        self.assertTrue(gate.at_receipt(pause))
+        self.assertEqual(gate.decision_focus(gate.Reading(pause, "")), "wording")
+        self.assertFalse(gate.at_receipt(mood + pair + "我还没讲完……"))
+        story = "我们把小镇的演出画成了海报，画室里贴满了草图。" * 10 + mood
+        many = "我应该先联系主办方吗？我该先把照片发出去吗？"
+        self.assertEqual(gate.decision_focus(gate.Reading(story + many, "")), "order")
+        for tail in ("算了不用回答。", "我自己想。", "只是举个例子。"):
+            self.assertFalse(gate.decision_focus(gate.Reading(story + many + tail, "")))
+        self.assertFalse(intent._prepare("这是我的银行卡。" + pause))
+
     async def test_loopback(self):
         from aiohttp.test_utils import TestClient, TestServer
         relay.load_env(ROOT / "relay/.env")

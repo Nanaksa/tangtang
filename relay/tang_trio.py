@@ -94,6 +94,15 @@ def _current_questions(intent):
                 and re.search(r'(?:怎么|怎样)(?:说|开口|问|解释|表达|道歉|回复|拒绝)',_changed_request(r.text)))
 
 
+_SHARE_DECISION=re.compile(r'录音|录像|合影|合照|照片|署名|名单|片尾|肖像|未公开|公开(?:发|分享|展出)|共同(?:创作|完成)')
+_THOROUGH_ASK=re.compile(r'(?:认真|详细|仔细|深入|全面|逐项|逐条)(?:地)?(?:想|分析|讲讲|说明|解释|说说|考虑|推敲)|权衡|利弊|深度思考|认真比较')
+_ASK_FIRST=re.compile(r'私下问|问问?本人|征求|先问(?:他|她|大家|对方)|愿不愿意|愿意公开|可以拒绝')
+
+def _decision_focus(intent):
+    from intent_gate import decision_focus
+    return decision_focus(getattr(intent,'reading',None))
+
+
 def _listening_now(intent):
     """Only a clear listening request or an unasked-for disclosure of loss."""
     r = getattr(intent, 'reading', None)
@@ -608,17 +617,34 @@ async def compose(app,system,prompt,validate,*,current,history=False,tone='neutr
                 native_dialogue=(long_chat and allow_judge and '[QQ 引用材料]' not in current
                                  and intent.reading.preference=='listen' and not intent.reading.phrase
                                  and not intent.reading.held_back)
-            elif (long_chat and high and reason=='long' and allow_judge and route_kind=='daily'
+            elif (high and allow_judge and route_kind=='daily'
+                    and ((long_chat and reason=='long') or
+                         (reason=='context' and len(current.strip())<=90
+                          and re.search(r'[？?]…{1,3}$',current.strip())))
                     and not history and not recalled and '[QQ 引用材料]' not in current
                     and speak.startswith(_QQ_HIGH) and not getattr(app.upstream,'phone_session',False)
-                    and getattr(app.upstream,'qq_service',False) is True and _current_questions(intent)):
+                    and getattr(app.upstream,'qq_service',False) is True
+                    and not _THOROUGH_ASK.search(getattr(intent.reading,'words',''))
+                    and ((decision:=_decision_focus(intent)) or (long_chat and _current_questions(intent)))):
                 # Keep the original persona, memory and every message. Let the
                 # model read complete, alternating turns in its native format.
                 native_dialogue=True
-                sys=(system+'\n'+common+'\n'+_QQ_HIGH+guidance+
-                     '\n照顾他提的限制，不替谁承诺。回答所有问题，给一句能直接说出口的话。')
-                live_focus=('\n实时私聊。用中文想清这件事就好，想清他的顾虑和每个问题的答案就直接回应。'
-                            '措辞留到开口时再组织，心里不用写草稿、润色或反复检查。')
+                if decision:
+                    shared=('涉及别人作品或隐私，先私下问本人，再按对方意愿决定是否公开或留存。'
+                            if _SHARE_DECISION.search(intent.reading.text) and _ASK_FIRST.search(intent.reading.text) else '')
+                    need='把相关选择按先后自然说清。'
+                    if decision=='wording':
+                        need=('给一句能直接用的话，让对方可以拒绝。理由融进这句话就好。'
+                              if shared else '给一句贴合他原意、能直接用的话，不补写没说过的事。')
+                    sys=(system+'\n'+common+'\n'+_LISTEN_HIGH+guidance+
+                         '\n照顾他提的限制，不替谁承诺。回答所有问题。'+shared+need)
+                    live_focus=('\n实时私聊。用中文关键词想清他的顾虑和每个问题的答案，就直接用平时的语气回他。'
+                                '措辞只在正式回复时组织一次，别在心里排练。')
+                else:
+                    sys=(system+'\n'+common+'\n'+_QQ_HIGH+guidance+
+                         '\n照顾他提的限制，不替谁承诺。回答所有问题，给一句能直接说出口的话。')
+                    live_focus=('\n实时私聊。用中文想清这件事就好，想清他的顾虑和每个问题的答案就直接回应。'
+                                '措辞留到开口时再组织，心里不用写草稿、润色或反复检查。')
             # Preserve the full thinking level, output budget and all dialogue.
             sys=intent.annotate(sys)
             if live_focus:
